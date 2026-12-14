@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>공배수 점수 계산기</title>
+<meta name="claude:search" content="아이템별 점수와 수량을 입력해 목표 점수까지 몇 점이 부족한지 계산하는 도구입니다. 아이템 점수들의 최소공배수와 교환 비율, 목표 달성을 위한 아이템 사용 조합 시나리오를 보여주고 정렬할 수 있습니다. 흰 바탕에 검정 글자와 빨간 강조색의 시간표 스타일 계산 서식입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--red:#e4002b;--grey:light-dark(#6b6b6b,#a0a0a0);--line:light-dark(#d9d9d9,#2c2c2c);--soft:light-dark(#f4f4f4,#1a1a1a);--ok:light-dark(#0a7a3d,#4fd18b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Archivo","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+section{border-top:6px solid var(--ink);padding:28px 0 36px}
+h2{font-size:clamp(24px,4vw,34px);margin-bottom:6px}
+.sub{color:var(--grey);margin:0 0 18px;font-size:15px}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+input[type=number],input[type=text],select{background:var(--bg);border:1.5px solid var(--line);border-radius:4px;padding:9px 10px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+button{min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--bg);border-radius:4px;cursor:pointer;font-weight:600}
+button.pri{background:var(--ink);color:var(--bg)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th{font-size:13px;color:var(--grey);font-weight:600;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{padding:28px 0 0}
+header h1{font-size:clamp(32px,6vw,52px)}
+header p{color:var(--grey);margin:8px 0 22px;max-width:62ch}
+.goal{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin-bottom:26px}
+.goal label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.goal .auto{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--grey);margin-top:6px;font-weight:400}
+.goal .auto input{width:18px;height:18px;min-height:0}
+.board{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0;background:var(--ink);color:var(--bg)}
+.board>div{padding:22px 22px 24px}
+.board .big{font-size:clamp(48px,9vw,96px);font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}
+.board .lab{font-size:14px;opacity:.75;margin-bottom:8px}
+.board .stat{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--bg) 22%,transparent);font-variant-numeric:tabular-nums}
+.board .stat b{font-weight:700}
+.board .bar{height:10px;background:color-mix(in srgb,var(--bg) 20%,transparent);margin-top:16px;border-radius:2px;overflow:hidden}
+.board .bar i{display:block;height:100%;background:var(--red);width:0}
+#gapBox.done .big{color:#4fd18b}
+#gapBox:not(.done) .big{color:#ff4d6d}
+@media(max-width:720px){.board{grid-template-columns:1fr}}
+</style>
+<header class="wrap">
+  <h1>공배수 점수 계산기</h1>
+  <p>목표 점수와 보유 아이템을 넣으면 부족한 점수, 아이템 점수의 최소공배수, 목표를 채우는 사용 조합을 바로 계산합니다.</p>
+  <div class="goal">
+    <div><label for="goalTotal">최종 목적 점수</label><input id="goalTotal" type="number" inputmode="numeric" min="0" value="1000"></div>
+    <div><label for="curScore">현재 점수</label><input id="curScore" type="number" inputmode="numeric" min="0" value="320"></div>
+    <div><label for="needScore">획득 목적 점수</label><input id="needScore" type="number" inputmode="numeric" min="0" value="680">
+      <label class="auto"><input id="needAuto" type="checkbox" checked> 자동 계산 (최종 목적 − 현재)</label></div>
+  </div>
+  <div class="board">
+    <div id="gapBox"><div class="lab" id="gapLab">부족한 점수</div><div class="big" id="gapNum">0</div><div class="bar"><i id="gapBar"></i></div><div class="lab" id="gapPct" style="margin-top:8px"></div></div>
+    <div>
+      <div class="stat"><span>획득 목적 점수</span><b id="sNeed">0</b></div>
+      <div class="stat"><span>아이템 점수 합계</span><b id="sTotal">0</b></div>
+      <div class="stat"><span>아이템 전부 사용 시 최종 점수</span><b id="sAfter">0</b></div>
+      <div class="stat"><span>아이템 종류 / 총 수량</span><b id="sCount">0</b></div>
+    </div>
+  </div>
+</header>
+
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}
+.tools span{font-size:14px;color:var(--grey);margin-right:4px}
+.tools button.on{background:var(--red);border-color:var(--red);color:#fff}
+#itemTbl td input{min-width:70px}
+#itemTbl td.sub{font-weight:700;font-size:17px;color:var(--ink);margin:0}
+#itemTbl .del{border:0;font-size:22px;color:var(--grey);padding:0 10px}
+#itemTbl tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0;font-size:17px}
+</style>
+<section class="wrap">
+  <h2>아이템 입력</h2>
+  <p class="sub">아이템별 점수 × 수량 = 소계. 입력 내용은 이 브라우저에 자동 저장됩니다. (처음 값은 예시입니다)</p>
+  <div class="tools">
+    <span>정렬</span>
+    <button data-isort="name">이름</button><button data-isort="score">점수</button><button data-isort="qty">수량</button><button data-isort="sub">소계</button>
+    <button id="addItem" class="pri" style="margin-left:auto">+ 아이템 추가</button>
+  </div>
+  <table id="itemTbl" class="stack">
+    <thead><tr><th>아이템 이름</th><th>점수</th><th>수량</th><th>소계 (점수×수량)</th><th></th></tr></thead>
+    <tbody id="itemBody"></tbody>
+    <tfoot><tr><td>합계</td><td></td><td id="tQty">0</td><td id="tSum">0</td><td></td></tr></tfoot>
+  </table>
+</section>
+
+<style>
+.lcm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:28px;align-items:start}
+.lcm .num{font-size:clamp(40px,7vw,72px);font-weight:800;font-stretch:112%;line-height:1;color:var(--red);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.lcm .k{font-size:14px;color:var(--grey);margin:14px 0 4px}
+.lcm .note{font-size:14px;background:var(--soft);padding:12px 14px;border-left:4px solid var(--red);margin-top:16px}
+.eq{font-size:14px;color:var(--grey)}
+@media(max-width:720px){.lcm{grid-template-columns:1fr}}
+</style>
+<section class="wrap">
+  <h2>최소공배수</h2>
+  <p class="sub">아이템 점수 사이의 최소공배수(LCM)는 서로 바꿔 쓸 수 있는 최소 단위입니다.</p>
+  <div class="lcm">
+    <div>
+      <div class="k" style="margin-top:0">전체 아이템 최소공배수</div>
+      <div class="num" id="lcmAll">-</div>
+      <div class="k">최대공약수 (GCD)</div>
+      <div class="num" id="gcdAll" style="font-size:clamp(28px,4vw,40px);color:var(--ink)">-</div>
+      <div class="note" id="gcdNote"></div>
+    </div>
+    <div>
+      <div class="k" style="margin-top:0">전체 LCM 도달에 필요한 개수</div>
+      <table class="stack" id="lcmEach"><thead><tr><th>아이템</th><th>점수</th><th>LCM ÷ 점수</th></tr></thead><tbody></tbody></table>
+      <div class="k" style="margin-top:22px">두 아이템씩 최소공배수 · 교환 비율</div>
+      <div class="scroll"><table id="pairTbl"><thead><tr><th>아이템 A</th><th>아이템 B</th><th>LCM</th><th>교환 비율</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.single{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
+.single div{border-top:3px solid var(--ink);padding:10px 0}
+.single h3{margin:0 0 4px;font-size:17px}
+.single .n{font-size:34px;font-weight:800;font-stretch:112%;line-height:1.1}
+.single p{margin:2px 0;font-size:14px;color:var(--grey)}
+.single .warn{color:var(--red);font-weight:600}
+</style>
+<section class="wrap">
+  <h2>아이템 하나만 쓸 때</h2>
+  <p class="sub">획득 목적 점수를 한 종류의 아이템으로만 채울 경우 필요한 개수입니다.</p>
+  <div class="single" id="singleBox"></div>
+</section>
+
+<style>
+.opts{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:14px}
+.opts label{display:flex;align-items:center;gap:6px;font-size:15px;min-height:44px}
+.opts input[type=radio],.opts input[type=checkbox]{width:18px;height:18px}
+.opts select{width:auto}
+.best{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-bottom:18px}
+.best div{background:var(--soft);padding:14px 16px;border-left:5px solid var(--red)}
+.best b{display:block;font-size:14px;color:var(--grey);font-weight:600;margin-bottom:4px}
+.best span{font-size:17px;font-weight:700}
+#scTbl th{cursor:pointer;user-select:none}
+#scTbl th.sorted{color:var(--red)}
+#scTbl td.exact{color:var(--ok);font-weight:700}
+#scTbl td.over{color:var(--red)}
+#scTbl td .buy{display:block;font-size:12px;color:var(--red)}
+#scInfo{font-size:14px;color:var(--grey);margin:10px 0}
+</style>
+<section class="wrap">
+  <h2>목표 달성 시나리오</h2>
+  <p class="sub">획득 목적 점수 이상이 되는 아이템 사용 조합입니다. 하나라도 빼면 목표에 못 미치는 조합만 보여줘서 낭비가 없습니다. 표 머리글을 누르면 정렬됩니다.</p>
+  <div class="opts">
+    <label><input type="radio" name="mode" value="stock" checked> 보유 수량 안에서만</label>
+    <label><input type="radio" name="mode" value="free"> 수량 무제한 (추가 획득 포함)</label>
+    <label><input type="checkbox" id="exactOnly"> 정확히 일치만</label>
+    <label>정렬 <select id="scSort">
+      <option value="over:1">초과 점수 적은 순</option>
+      <option value="cnt:1">사용 개수 적은 순</option>
+      <option value="cnt:-1">사용 개수 많은 순</option>
+      <option value="sum:1">총점 낮은 순</option>
+      <option value="sum:-1">총점 높은 순</option>
+      <option value="buy:1">추가 필요 개수 적은 순</option>
+    </select></label>
+  </div>
+  <div class="best" id="bestBox"></div>
+  <div class="scroll"><table id="scTbl"><thead></thead><tbody></tbody></table></div>
+  <div id="scInfo"></div>
+  <button id="more" hidden>더 보기</button>
+</section>
+
+<footer class="wrap" style="border-top:1px solid var(--line);padding:18px 20px 40px;color:var(--grey);font-size:13px">점수는 양의 정수 기준으로 계산합니다. 조합이 매우 많으면 탐색 상한까지만 보여줍니다.</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n).toLocaleString('ko-KR');
+const KEY='lcmScoreCalc.v1';
+let uid=1;
+let items=[
+  {id:uid++,name:'경험치 물약 (소)',score:30,qty:6},
+  {id:uid++,name:'경험치 물약 (중)',score:45,qty:4},
+  {id:uid++,name:'경험치 물약 (대)',score:120,qty:2}
+];
+let iSort={k:null,d:1};
+let scSort={k:'over',d:1};
+let shown=100;
+
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(s&&Array.isArray(s.items)){items=s.items.map(x=>({id:uid++,name:String(x.name??''),score:+x.score||0,qty:+x.qty||0}));
+    $('goalTotal').value=s.goal??''; $('curScore').value=s.cur??''; $('needScore').value=s.need??''; $('needAuto').checked=s.auto!==false;}
+}catch(e){}
+
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({items:items.map(({name,score,qty})=>({name,score,qty})),goal:$('goalTotal').value,cur:$('curScore').value,need:$('needScore').value,auto:$('needAuto').checked}))}catch(e){}};
+
+const gcd=(a,b)=>{a=BigInt(a);b=BigInt(b);while(b){[a,b]=[b,a%b]}return a};
+const lcm=(a,b)=>{a=BigInt(a);b=BigInt(b);return a/gcd(a,b)*b};
+const int=v=>{const n=Math.floor(Number(v));return Number.isFinite(n)&&n>0?n:0};
+
+function renderItems(){
+  let list=[...items];
+  if(iSort.k){list.sort((a,b)=>{const va=iSort.k==='sub'?a.score*a.qty:a[iSort.k],vb=iSort.k==='sub'?b.score*b.qty:b[iSort.k];
+    return (typeof va==='string'?va.localeCompare(vb,'ko'):va-vb)*iSort.d});}
+  $('itemBody').innerHTML=list.map(it=>`<tr data-id="${it.id}">
+    <td><input type="text" data-f="name" value="${esc(it.name)}" placeholder="아이템 이름" aria-label="아이템 이름"></td>
+    <td><input type="number" data-f="score" inputmode="numeric" min="0" value="${it.score||''}" aria-label="점수"></td>
+    <td><input type="number" data-f="qty" inputmode="numeric" min="0" value="${it.qty||''}" aria-label="수량"></td>
+    <td class="sub">${fmt(it.score*it.qty)}</td>
+    <td><button class="del" aria-label="삭제" title="삭제">×</button></td></tr>`).join('');
+  document.querySelectorAll('[data-isort]').forEach(b=>{b.classList.toggle('on',b.dataset.isort===iSort.k);b.textContent=b.textContent.replace(/ [▲▼]$/,'')+(b.dataset.isort===iSort.k?(iSort.d>0?' ▲':' ▼'):'')});
+}
+
+function need(){
+  if($('needAuto').checked){const v=Math.max(0,(+$('goalTotal').value||0)-(+$('curScore').value||0));$('needScore').value=v;return v}
+  return Math.max(0,+$('needScore').value||0);
+}
+
+function calc(){
+  $('needScore').disabled=$('needAuto').checked;
+  const N=need(), cur=+$('curScore').value||0;
+  const valid=items.filter(i=>int(i.score)>0);
+  const total=items.reduce((s,i)=>s+int(i.score)*int(i.qty),0);
+  const totQty=items.reduce((s,i)=>s+int(i.qty),0);
+  document.querySelectorAll('#itemBody tr').forEach(tr=>{const it=items.find(i=>i.id==tr.dataset.id);if(it)tr.querySelector('.sub').textContent=fmt(int(it.score)*int(it.qty))});
+  $('tQty').textContent=fmt(totQty); $('tSum').textContent=fmt(total);
+  const gap=N-total;
+  $('gapBox').classList.toggle('done',gap<=0);
+  $('gapLab').textContent=gap>0?'부족한 점수':'목표 달성 가능 · 남는 점수';
+  $('gapNum').textContent=fmt(Math.abs(gap));
+  const pct=N>0?Math.min(100,total/N*100):100;
+  $('gapBar').style.width=pct+'%';
+  $('gapPct').textContent=N>0?`보유 아이템으로 목표의 ${pct.toFixed(1)}% 충족`:'획득 목적 점수가 0입니다';
+  $('sNeed').textContent=fmt(N); $('sTotal').textContent=fmt(total);
+  $('sAfter').textContent=fmt(cur+total); $('sCount').textContent=`${items.length}종 / ${fmt(totQty)}개`;
+
+  // LCM
+  const scores=valid.map(i=>int(i.score));
+  if(scores.length){
+    const L=scores.reduce((a,b)=>lcm(a,b),1n), G=scores.reduce((a,b)=>gcd(a,b),0n);
+    $('lcmAll').textContent=L.toLocaleString('ko-KR'); $('gcdAll').textContent=G.toLocaleString('ko-KR');
+    const g=Number(G);
+    $('gcdNote').innerHTML=N%g===0?`목표 ${fmt(N)}점은 GCD ${fmt(g)}의 배수라서, 수량만 충분하면 <b>정확히 맞출 수 있습니다</b>.`:`목표 ${fmt(N)}점은 GCD ${fmt(g)}의 배수가 아니라서 정확히 맞출 수 없고, 최소 ${fmt(Math.ceil(N/g)*g-N)}점 이상 초과합니다.`;
+    $('lcmEach').tBodies[0].innerHTML=valid.map(i=>`<tr><td>${esc(i.name||'(이름 없음)')}</td><td>${fmt(int(i.score))}</td><td>${(L/BigInt(int(i.score))).toLocaleString('ko-KR')}개</td></tr>`).join('');
+    const pairs=[];
+    for(let a=0;a<valid.length;a++)for(let b=a+1;b<valid.length;b++){const sa=int(valid[a].score),sb=int(valid[b].score),l=lcm(sa,sb);
+      pairs.push(`<tr><td>${esc(valid[a].name||'A')} (${fmt(sa)})</td><td>${esc(valid[b].name||'B')} (${fmt(sb)})</td><td><b>${l.toLocaleString('ko-KR')}</b></td><td class="eq">${(l/BigInt(sa)).toLocaleString('ko-KR')}개 = ${(l/BigInt(sb)).toLocaleString('ko-KR')}개</td></tr>`)}
+    $('pairTbl').tBodies[0].innerHTML=pairs.join('')||'<tr><td colspan="4">아이템이 2개 이상이면 표시됩니다.</td></tr>';
+  }else{
+    $('lcmAll').textContent='-';$('gcdAll').textContent='-';$('gcdNote').textContent='점수가 입력된 아이템이 없습니다.';
+    $('lcmEach').tBodies[0].innerHTML='';$('pairTbl').tBodies[0].innerHTML='';
+  }
+
+  // single item
+  $('singleBox').innerHTML=valid.map(i=>{const s=int(i.score),q=int(i.qty),c=N>0?Math.ceil(N/s):0,over=c*s-N,buy=Math.max(0,c-q);
+    return `<div><h3>${esc(i.name||'(이름 없음)')}</h3><div class="n">${fmt(c)}개</div><p>${fmt(c*s)}점 · 초과 ${fmt(over)}점</p><p>보유 ${fmt(q)}개 ${buy?`<span class="warn">· ${fmt(buy)}개 더 필요</span>`:'· 충분'}</p></div>`}).join('')||'<p class="sub">아이템을 입력하세요.</p>';
+
+  scenarios(N,valid);
+  save();
+}
+
+let lastRes=[],lastIts=[];
+function scenarios(N,valid){
+  const free=document.querySelector('[name=mode]:checked').value==='free';
+  const its=valid.map(i=>({id:i.id,name:i.name||'(이름 없음)',s:int(i.score),q:int(i.qty)})).sort((a,b)=>b.s-a.s);
+  const n=its.length, res=[], MAXR=5000, MAXN=1500000; let nodes=0, trunc=false;
+  if(n&&N>0){
+    const cap=new Array(n+1).fill(0); for(let i=n-1;i>=0;i--)cap[i]=cap[i+1]+its[i].s*its[i].q;
+    const c=new Array(n).fill(0);
+    const dfs=(i,sum)=>{
+      if(res.length>=MAXR||nodes>MAXN){trunc=true;return}
+      nodes++;
+      if(!free&&sum+cap[i]<N)return;
+      if(i===n){if(sum>=N){let m=Infinity,cnt=0;for(let j=0;j<n;j++)if(c[j]){cnt+=c[j];if(its[j].s<m)m=its[j].s}
+        if(sum-m<N)res.push({c:c.slice(),sum,over:sum-N,cnt,buy:its.reduce((t,x,j)=>t+Math.max(0,c[j]-x.q),0)})}return}
+      const R=N-sum; let mx=R>0?Math.ceil(R/its[i].s):0; if(!free)mx=Math.min(mx,its[i].q);
+      for(let k=mx;k>=0;k--){c[i]=k;dfs(i+1,sum+k*its[i].s);if(trunc)break}
+      c[i]=0;
+    };
+    dfs(0,0);
+  }
+  lastRes=res; lastIts=its;
+  const best=(a,b)=>res.reduce((x,r)=>!x||r[a]<x[a]||(r[a]===x[a]&&r[b]<x[b])?r:x,null);
+  const desc=r=>r?r.c.map((k,j)=>k?`${esc(its[j].name)} ×${fmt(k)}`:'').filter(Boolean).join(' + ')+` = ${fmt(r.sum)}점`:'-';
+  const b1=best('over','cnt'),b2=best('cnt','over');
+  $('bestBox').innerHTML=N<=0?'<div><b>안내</b><span>이미 목표를 달성했습니다.</span></div>':!res.length?
+    `<div><b>결과 없음</b><span>${free?'점수를 입력한 아이템이 없습니다.':'보유 수량으로는 목표에 도달할 수 없습니다. "수량 무제한"으로 바꾸면 추가로 필요한 개수를 볼 수 있습니다.'}</span></div>`:
+    `<div><b>낭비 최소 (초과 ${fmt(b1.over)}점)</b><span>${desc(b1)}</span></div><div><b>사용 개수 최소 (${fmt(b2.cnt)}개)</b><span>${desc(b2)}</span></div>`;
+  $('scInfo').textContent=res.length?`조합 ${fmt(res.length)}개${trunc?' (탐색 상한 도달 — 일부만 표시, 최적값은 탐색한 범위 기준)':''}`:'';
+  shown=100; drawSc();
+}
+
+function drawSc(){
+  const its=lastIts, exact=$('exactOnly').checked;
+  let rows=lastRes.filter(r=>!exact||r.over===0);
+  const {k,d}=scSort;
+  rows.sort((a,b)=>{const va=k.startsWith('i')?a.c[+k.slice(1)]:a[k],vb=k.startsWith('i')?b.c[+k.slice(1)]:b[k];return (va-vb)*d||a.over-b.over||a.cnt-b.cnt});
+  const free=document.querySelector('[name=mode]:checked').value==='free';
+  const cols=[['#',null],...its.map((x,j)=>[`${x.name} (${fmt(x.s)})`,'i'+j]),['총점','sum'],['초과','over'],['사용 개수','cnt'],...(free?[['추가 필요','buy']]:[])];
+  $('scTbl').tHead.innerHTML='<tr>'+cols.map(([t,key])=>`<th ${key?`data-k="${key}"`:''} class="${key===k?'sorted':''}">${esc(t)}${key===k?(d>0?' ▲':' ▼'):''}</th>`).join('')+'</tr>';
+  $('scTbl').tBodies[0].innerHTML=rows.slice(0,shown).map((r,i)=>`<tr><td>${i+1}</td>${r.c.map((c,j)=>`<td>${c?fmt(c):'·'}${free&&c>its[j].q?`<span class="buy">+${fmt(c-its[j].q)} 필요</span>`:''}</td>`).join('')}<td>${fmt(r.sum)}</td><td class="${r.over?'over':'exact'}">${r.over?'+'+fmt(r.over):'딱 맞음'}</td><td>${fmt(r.cnt)}</td>${free?`<td>${fmt(r.buy)}</td>`:''}</tr>`).join('');
+  $('more').hidden=rows.length<=shown;
+  if(exact&&lastRes.length)$('scInfo').textContent=`정확히 일치 ${fmt(rows.length)}개 / 전체 ${fmt(lastRes.length)}개`;
+  $('scSort').value=[...$('scSort').options].some(o=>o.value===`${k}:${d}`)?`${k}:${d}`:$('scSort').value;
+}
+
+$('itemBody').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;const it=items.find(i=>i.id==e.target.closest('tr').dataset.id);
+  it[f]=f==='name'?e.target.value:Math.max(0,Math.floor(+e.target.value||0));calc()});
+$('itemBody').addEventListener('click',e=>{if(!e.target.closest('.del'))return;const id=+e.target.closest('tr').dataset.id;items=items.filter(i=>i.id!==id);renderItems();calc()});
+$('addItem').addEventListener('click',()=>{items.push({id:uid++,name:'',score:0,qty:1});renderItems();calc();const ins=$('itemBody').querySelectorAll('tr:last-child input');ins[0]&&ins[0].focus()});
+document.querySelectorAll('[data-isort]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.isort;iSort=iSort.k===k?{k,d:-iSort.d}:{k,d:k==='name'?1:-1};renderItems()}));
+['goalTotal','curScore','needScore'].forEach(id=>$(id).addEventListener('input',calc));
+$('needAuto').addEventListener('change',calc);
+document.querySelectorAll('[name=mode]').forEach(r=>r.addEventListener('change',calc));
+$('exactOnly').addEventListener('change',()=>{shown=100;drawSc()});
+$('scSort').addEventListener('change',e=>{const [k,d]=e.target.value.split(':');scSort={k,d:+d};drawSc()});
+$('scTbl').tHead.addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(!th)return;const k=th.dataset.k;scSort=scSort.k===k?{k,d:-scSort.d}:{k,d:1};drawSc()});
+$('more').addEventListener('click',()=>{shown+=200;drawSc()});
+
+renderItems(); calc();
+}
+</script>
+</body>
+</html>
